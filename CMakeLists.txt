@@ -19,6 +19,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Type de build" FORCE)
 endif()
 
+option(AETHER_BUILD_GAME "Compiler l'exécutable du jeu (télécharge raylib)" ON)
 option(AETHER_BUILD_TESTS "Compiler les tests" ON)
 option(AETHER_BUILD_BENCHMARKS "Compiler les benchmarks" ON)
 option(AETHER_WARNINGS_AS_ERRORS "Traiter les avertissements comme des erreurs" ON)
@@ -82,26 +83,31 @@ include(FetchContent)
 # silencieux pendant plusieurs minutes au premier configure
 set(FETCHCONTENT_QUIET OFF)
 
-# raylib : fenêtre et rendu 2D. Seul l'exécutable principal en dépend, le
-# cœur de l'ECS et les tests restent indépendants de toute bibliothèque
-# graphique. Les options ci-dessous évitent de compiler les exemples de raylib.
-set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
-set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
-FetchContent_Declare(
-    raylib
-    GIT_REPOSITORY https://github.com/raysan5/raylib.git
-    GIT_TAG 6.2
-    GIT_SHALLOW TRUE
-    SYSTEM
-)
-FetchContent_MakeAvailable(raylib)
+# Sans le jeu (AETHER_BUILD_GAME=OFF), raylib n'est ni téléchargé ni compilé :
+# utile en intégration continue et pour les builds avec sanitizers, où raylib
+# (du C) serait compilé par un autre compilateur que le reste du projet.
+if(AETHER_BUILD_GAME)
+    # raylib : fenêtre et rendu 2D. Seul l'exécutable principal en dépend, le
+    # cœur de l'ECS et les tests restent indépendants de toute bibliothèque
+    # graphique. Les options ci-dessous évitent de compiler les exemples de raylib.
+    set(BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+    set(BUILD_GAMES OFF CACHE BOOL "" FORCE)
+    FetchContent_Declare(
+        raylib
+        GIT_REPOSITORY https://github.com/raysan5/raylib.git
+        GIT_TAG 6.2
+        GIT_SHALLOW TRUE
+        SYSTEM
+    )
+    FetchContent_MakeAvailable(raylib)
 
-# Executable principal
-add_executable(${PROJECT_NAME}
-    game/src/main.cpp
-    game/src/render_system.cpp
-)
-target_link_libraries(${PROJECT_NAME} PRIVATE aether_game aether_warnings raylib)
+    # Executable principal
+    add_executable(${PROJECT_NAME}
+        game/src/main.cpp
+        game/src/render_system.cpp
+    )
+    target_link_libraries(${PROJECT_NAME} PRIVATE aether_game aether_warnings raylib)
+endif()
 
 if(AETHER_BUILD_BENCHMARKS)
     add_executable(view_bench bench/view_bench.cpp)

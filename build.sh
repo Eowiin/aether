@@ -10,7 +10,10 @@ case "${1:-debug}" in
   sanitize)
     config=Debug
     build_dir=Sanitize
-    extra_args+=(-DAETHER_SANITIZE=ON)
+    # Sans le jeu : raylib (du C) serait compilé par le compilateur C par défaut
+    # (Apple Clang sur macOS), dont l'instrumentation ASan ne se lie pas avec
+    # le runtime de GCC
+    extra_args+=(-DAETHER_SANITIZE=ON -DAETHER_BUILD_GAME=OFF)
     # LeakSanitizer se bloque à la sortie avec libasan de GCC sur macOS
     if [[ "$(uname)" == "Darwin" ]]; then
       export ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}"
