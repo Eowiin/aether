@@ -27,8 +27,8 @@ int main() {
     while (!WindowShouldClose()) {
         // Touches opposées : leurs contributions se compensent (Z+S → 0, Q+D → 0)
         PlayerInput& input = registry.get<PlayerInput>(entity);
-        input.throttle = (IsKeyDown(KEY_Z) ? 1.0f : 0.0f) - (IsKeyDown(KEY_S) ? 1.0f : 0.0f);
-        input.steering = (IsKeyDown(KEY_D) ? 1.0f : 0.0f) - (IsKeyDown(KEY_Q) ? 1.0f : 0.0f);
+        input.throttle = (IsKeyDown(KEY_W) ? 1.0f : 0.0f) - (IsKeyDown(KEY_S) ? 1.0f : 0.0f);
+        input.steering = (IsKeyDown(KEY_D) ? 1.0f : 0.0f) - (IsKeyDown(KEY_A) ? 1.0f : 0.0f);
         accumulator += std::min(GetFrameTime(), 0.25f);  // cap anti « spirale de la mort »
         int ticks = 0;
         while (accumulator >= FIXED_DT && ticks < MAX_TICKS_PER_FRAME) {
