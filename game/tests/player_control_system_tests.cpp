@@ -96,39 +96,74 @@ TEST_CASE("PlayerControlSystem - la variation de vitesse a toujours la même nor
     CHECK_THAT(v.x * v.x + v.y * v.y, WithinAbs(DV * DV, 1e-3));
 }
 
-TEST_CASE("PlayerControlSystem - D tourne à droite, Q à gauche, à vitesse angulaire fixe") {
+TEST_CASE("PlayerControlSystem - direction : à vitesse nulle, braquer ne tourne pas") {
     Registry registry;
-    auto d = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
-    auto q = make_car(registry, 0.0f, PlayerInput{0.0f, -1.0f});
+    auto right = make_car(registry, 0.3f, PlayerInput{0.0f, 1.0f});
+    auto left = make_car(registry, 0.3f, PlayerInput{0.0f, -1.0f});
 
     player_control_system(registry, FIXED_DT);
 
-    CHECK_THAT(registry.get<Rotation>(d).angle, WithinAbs(PLAYER_ANGULAR_SPEED * FIXED_DT, EPS));
-    CHECK_THAT(registry.get<Rotation>(q).angle, WithinAbs(-PLAYER_ANGULAR_SPEED * FIXED_DT, EPS));
+    CHECK(registry.get<Rotation>(right).angle == 0.3f);
+    CHECK(registry.get<Rotation>(left).angle == 0.3f);
 }
 
-TEST_CASE("PlayerControlSystem - une seconde de D donne PLAYER_ANGULAR_SPEED radians") {
+TEST_CASE("PlayerControlSystem - direction : en marche avant, ω = v · tan(δ) / L") {
+    Registry registry;
+    auto right = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
+    auto left = make_car(registry, 0.0f, PlayerInput{0.0f, -1.0f});
+    registry.get<Velocity>(right).value = Vec2{10.0f, 0.0f};
+    registry.get<Velocity>(left).value = Vec2{10.0f, 0.0f};
+
+    player_control_system(registry, FIXED_DT);
+
+    const float expected = 10.0f * std::tan(PLAYER_MAX_STEERING_ANGLE) / PLAYER_WHEELBASE * FIXED_DT;
+    CHECK(registry.get<Rotation>(right).angle > 0.0f);
+    CHECK_THAT(registry.get<Rotation>(right).angle, WithinAbs(expected, 1e-6));
+    CHECK_THAT(registry.get<Rotation>(left).angle, WithinAbs(-expected, 1e-6));
+}
+
+TEST_CASE("PlayerControlSystem - direction : en marche arrière, le même braquage tourne dans l'autre sens") {
+    Registry registry;
+    auto forward = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
+    auto backward = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
+    registry.get<Velocity>(forward).value = Vec2{10.0f, 0.0f};
+    registry.get<Velocity>(backward).value = Vec2{-10.0f, 0.0f};
+
+    player_control_system(registry, FIXED_DT);
+
+    const float forward_angle = registry.get<Rotation>(forward).angle;
+    const float backward_angle = registry.get<Rotation>(backward).angle;
+    CHECK(backward_angle < 0.0f);
+    CHECK_THAT(backward_angle, WithinAbs(-forward_angle, 1e-6));
+}
+
+TEST_CASE("PlayerControlSystem - direction : doubler le braquage ne double pas la rotation (tan)") {
+    Registry registry;
+    auto half = make_car(registry, 0.0f, PlayerInput{0.0f, 0.5f});
+    auto full = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
+    registry.get<Velocity>(half).value = Vec2{10.0f, 0.0f};
+    registry.get<Velocity>(full).value = Vec2{10.0f, 0.0f};
+
+    player_control_system(registry, FIXED_DT);
+
+    // tan(30°) / tan(15°) ≈ 2,155 : le rapport dépasse 2
+    const float ratio = registry.get<Rotation>(full).angle / registry.get<Rotation>(half).angle;
+    const float expected = std::tan(PLAYER_MAX_STEERING_ANGLE) / std::tan(PLAYER_MAX_STEERING_ANGLE / 2.0f);
+    CHECK(ratio > 2.1f);
+    CHECK_THAT(ratio, WithinAbs(expected, 1e-3));
+}
+
+TEST_CASE("PlayerControlSystem - direction : la rotation n'entraîne pas la vitesse dans le même tick") {
     Registry registry;
     auto a = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
-
-    for (int i = 0; i < 60; ++i) {
-        player_control_system(registry, FIXED_DT);
-    }
-
-    CHECK_THAT(registry.get<Rotation>(a).angle, WithinAbs(PLAYER_ANGULAR_SPEED, 1e-3));
-}
-
-TEST_CASE("PlayerControlSystem - la vitesse suit l'angle mis à jour dans le même tick") {
-    Registry registry;
-    auto a = make_car(registry, 0.0f, PlayerInput{1.0f, 1.0f});
+    registry.get<Velocity>(a).value = Vec2{10.0f, 0.0f};
 
     player_control_system(registry, FIXED_DT);
 
-    const float angle = registry.get<Rotation>(a).angle;
-    const Vec2 v = registry.get<Velocity>(a).value;
-    CHECK(angle > 0.0f);
-    CHECK_THAT(v.x, WithinAbs(DV * std::cos(angle), EPS));
-    CHECK_THAT(v.y, WithinAbs(DV * std::sin(angle), EPS));
+    // Le cap a tourné, mais la vitesse reste le long de l'ancien cap (+x) :
+    // c'est l'adhérence des ticks suivants qui la réalignera.
+    CHECK(registry.get<Rotation>(a).angle > 0.0f);
+    CHECK(registry.get<Velocity>(a).value.y == 0.0f);
 }
 
 TEST_CASE("PlayerControlSystem - entrée nulle : ne tourne pas, la vitesse ne fait que décroître") {
@@ -222,6 +257,7 @@ TEST_CASE("PlayerControlSystem - chaque entité suit sa propre commande") {
     Registry registry;
     auto a = make_car(registry, 0.0f, PlayerInput{1.0f, 0.0f});
     auto b = make_car(registry, PI, PlayerInput{0.0f, 1.0f});
+    registry.get<Velocity>(b).value = Vec2{-10.0f, 0.0f};  // roule vers l'avant (cap = π)
 
     auto c = registry.create();
     registry.emplace<Velocity>(c, Vec2{5.0f, 2.0f});
@@ -231,8 +267,10 @@ TEST_CASE("PlayerControlSystem - chaque entité suit sa propre commande") {
     CHECK_THAT(registry.get<Velocity>(a).value.x, WithinAbs(DV, EPS));
     CHECK(registry.get<Rotation>(a).angle == 0.0f);
 
-    CHECK(registry.get<Velocity>(b).value.x == 0.0f);  // ne tourne que, pas d'accélération
-    CHECK_THAT(registry.get<Rotation>(b).angle, WithinAbs(PI + PLAYER_ANGULAR_SPEED * FIXED_DT, EPS));
+    // b ne fait que tourner : pas d'accélération, seulement la décélération passive
+    CHECK_THAT(registry.get<Velocity>(b).value.x, WithinAbs(-(10.0f - PLAYER_DECELERATION * FIXED_DT), EPS));
+    const float b_turn = 10.0f * std::tan(PLAYER_MAX_STEERING_ANGLE) / PLAYER_WHEELBASE * FIXED_DT;
+    CHECK_THAT(registry.get<Rotation>(b).angle, WithinAbs(PI + b_turn, 1e-6));
 
     CHECK(registry.get<Velocity>(c).value.x == 5.0f);
     CHECK(registry.get<Velocity>(c).value.y == 2.0f);
@@ -408,4 +446,34 @@ TEST_CASE("PlayerControlSystem - adhérence : une vitesse purement longitudinale
 
     CHECK_THAT(registry.get<Velocity>(a).value.x, WithinAbs(0.0f, EPS));
     CHECK_THAT(registry.get<Velocity>(a).value.y, WithinAbs(10.0f + DV, EPS));
+}
+
+TEST_CASE("PlayerControlSystem - exercice 17 : la rotation dépend de la vitesse longitudinale") {
+    Registry registry;
+    auto still = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
+    auto slow = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
+    auto fast = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
+    auto reverse = make_car(registry, 0.0f, PlayerInput{0.0f, 1.0f});
+    registry.get<Velocity>(slow).value = Vec2{10.0f, 0.0f};
+    registry.get<Velocity>(fast).value = Vec2{20.0f, 0.0f};
+    registry.get<Velocity>(reverse).value = Vec2{-10.0f, 0.0f};
+
+    player_control_system(registry, FIXED_DT);
+
+    // La rotation est calculée avant la décélération passive : on attend les vitesses initiales.
+    const float turn_at_10 = 10.0f * std::tan(PLAYER_MAX_STEERING_ANGLE) / PLAYER_WHEELBASE * FIXED_DT;
+    const float d_still = registry.get<Rotation>(still).angle;
+    const float d_slow = registry.get<Rotation>(slow).angle;
+    const float d_fast = registry.get<Rotation>(fast).angle;
+    const float d_reverse = registry.get<Rotation>(reverse).angle;
+
+    CHECK_THAT(d_still, WithinAbs(0.0f, 1e-6));
+
+    CHECK(d_slow > 0.0f);
+    CHECK_THAT(d_slow, WithinAbs(turn_at_10, 1e-6));
+
+    CHECK_THAT(d_fast, WithinAbs(2.0f * d_slow, 1e-6));
+
+    CHECK(d_reverse < 0.0f);
+    CHECK_THAT(d_reverse, WithinAbs(-d_slow, 1e-6));
 }
