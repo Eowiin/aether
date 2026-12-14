@@ -1,0 +1,118 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Un nouveau push sur la même branche annule le run précédent
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Sous Linux, raylib demanderait les en-têtes X11 et OpenGL : le jeu
+          # est compilé sur macOS et Windows, qui n'ont besoin de rien de plus
+          - name: Linux GCC 14
+            os: ubuntu-24.04
+            cc: gcc-14
+            cxx: g++-14
+            game: OFF
+          - name: Linux Clang 18
+            os: ubuntu-24.04
+            cc: clang-18
+            cxx: clang++-18
+            game: OFF
+          - name: macOS AppleClang
+            os: macos-latest
+            cc: clang
+            cxx: clang++
+            game: ON
+          - name: Windows MSVC
+            os: windows-latest
+            game: ON
+    steps:
+      - uses: actions/checkout@v5
+
+      # Sous Windows, aucun compilateur n'est imposé : CMake choisit MSVC
+      - name: Configure
+        shell: bash
+        run: |
+          if [ -n "${{ matrix.cxx }}" ]; then
+            export CC="${{ matrix.cc }}" CXX="${{ matrix.cxx }}"
+          fi
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Debug -DAETHER_BUILD_GAME=${{ matrix.game }}
+
+      - name: Build
+        run: cmake --build build --config Debug --parallel
+
+      - name: Test
+        run: ctest --test-dir build -C Debug --output-on-failure
+
+  sanitizers:
+    name: Linux Clang 18 (ASan + UBSan)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Configure
+        env:
+          CC: clang-18
+          CXX: clang++-18
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Debug
+          -DAETHER_SANITIZE=ON
+          -DAETHER_BUILD_GAME=OFF
+          -DAETHER_BUILD_BENCHMARKS=OFF
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Test
+        run: ctest --test-dir build --output-on-failure
+
+  # Lancement manuel uniquement : sur des machines partagées les mesures sont
+  # trop bruitées pour être comparées d'un push à l'autre
+  benchmarks:
+    name: Benchmarks (Release)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Configure
+        env:
+          CC: gcc-14
+          CXX: g++-14
+        run: >
+          cmake -S . -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DAETHER_BUILD_GAME=OFF
+          -DAETHER_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build --parallel
+
+      - name: Run
+        run: |
+          ./build/view_bench | tee view_bench.txt
+          ./build/entt_bench | tee entt_bench.txt
+
+      - uses: actions/upload-artifact@v5
+        with:
+          name: benchmarks
+          path: |
+            view_bench.txt
+            entt_bench.txt
