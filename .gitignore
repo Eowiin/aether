@@ -68,3 +68,6 @@ Testing/
 .cache/
 # editor settings
 .vscode/
+
+# macOS
+.DS_Store
