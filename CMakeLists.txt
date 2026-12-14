@@ -36,6 +36,12 @@ if(AETHER_SANITIZE)
     add_link_options(-fsanitize=address,undefined)
 endif()
 
+# Les sources sont en UTF-8 (noms de tests, messages en français) : MSVC les
+# lirait sinon dans la page de code de la machine
+if(MSVC)
+    add_compile_options(/utf-8)
+endif()
+
 # Avertissements partagés par toutes les cibles du projet
 add_library(aether_warnings INTERFACE)
 if(MSVC)
@@ -168,6 +174,13 @@ if(AETHER_BUILD_TESTS)
         aether_warnings
         Catch2::Catch2WithMain
     )
+
+    # Sous Windows, argv est converti dans la page de code ANSI : le manifeste
+    # la passe en UTF-8 pour que CTest puisse filtrer les tests aux noms accentués
+    if(WIN32)
+        target_sources(ecs_tests PRIVATE cmake/utf8.manifest)
+        target_sources(game_tests PRIVATE cmake/utf8.manifest)
+    endif()
 
     # Un test CTest par TEST_CASE
     enable_testing()

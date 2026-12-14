@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Windows : fait de UTF-8 la page de code ANSI du processus, pour que argv
+     arrive en UTF-8. Sans ça, un filtre comme "entité" passé par CTest est
+     converti en cp1252 et ne correspond plus aux noms de tests UTF-8. -->
+<assembly manifestVersion="1.0" xmlns="urn:schemas-microsoft-com:asm.v1">
+  <application xmlns="urn:schemas-microsoft-com:asm.v3">
+    <windowsSettings>
+      <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+    </windowsSettings>
+  </application>
+</assembly>
