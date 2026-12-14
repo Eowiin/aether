@@ -55,13 +55,13 @@ class View {
         auto& component_of(CandidatePool* candidates, std::size_t i, const entity_t &entity) const;
 
     public:
-        View(PoolPtr<Components>... pools);
+        View(PoolPtr<Components>... pool_ptrs);
         template<typename Callback>
         void each(Callback&& callback) const;
 };
 
 template<bool IsConst, typename... Components> requires ViewComponents<Components...>
-View<IsConst, Components...>::View(PoolPtr<Components>... pools) : pools(pools...) {}
+View<IsConst, Components...>::View(PoolPtr<Components>... pool_ptrs) : pools(pool_ptrs...) {}
 
 template<bool IsConst, typename... Components> requires ViewComponents<Components...>
 const IComponentPool* View<IsConst, Components...>::get_smallest() const {
@@ -121,7 +121,9 @@ void View<IsConst, Components...>::each(Callback&& callback) const {
 
         // Retrouve à l'exécution le pool typé qui correspond à smallest
         std::apply([&](auto*... pool) {
-            ((pool == smallest ? (iterate(pool), true) : false) || ...);
+            // Le || court-circuite après le pool trouvé ; seul l'effet de bord
+            // compte, d'où le (void) qui évite -Wunused-value avec Clang
+            (void)((pool == smallest ? (iterate(pool), true) : false) || ...);
         }, this->pools);
     }
 }

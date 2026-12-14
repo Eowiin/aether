@@ -80,7 +80,7 @@ void ComponentPool<Component>::emplace(entity_t entity, Args&&... args) {
         if (entity.index >= this->sparse.size()) {
             this->sparse.resize(entity.index + 1, UINT32_MAX);
         }
-        this->sparse[entity.index] = this->dense_components.size() - 1;
+        this->sparse[entity.index] = static_cast<uint32_t>(pos);  // pos < UINT32_MAX vérifié plus haut
     } catch (...) {
         if (this->dense_components.size() > pos) {
             this->dense_components.pop_back();

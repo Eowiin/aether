@@ -269,7 +269,7 @@ class DenseCandidateView {
         std::tuple<ComponentPool<Components>*...> pools;
 
     public:
-        explicit DenseCandidateView(ComponentPool<Components>*... pools) : pools(pools...) {}
+        explicit DenseCandidateView(ComponentPool<Components>*... pool_ptrs) : pools(pool_ptrs...) {}
 
         template<typename Callback>
         void each(Callback&& callback) const {
@@ -278,9 +278,9 @@ class DenseCandidateView {
                     return nullptr;
                 }
 
-                const IComponentPool* smallest = nullptr;
-                ((smallest == nullptr || pool->size() < smallest->size() ? smallest = pool : smallest), ...);
-                return smallest;
+                const IComponentPool* found = nullptr;
+                ((found == nullptr || pool->size() < found->size() ? found = pool : found), ...);
+                return found;
             }, this->pools);
 
             if (smallest) {
@@ -311,7 +311,7 @@ class DenseCandidateView {
                 };
 
                 std::apply([&](auto*... pool) {
-                    ((pool == smallest ? (iterate(pool), true) : false) || ...);
+                    (void)((pool == smallest ? (iterate(pool), true) : false) || ...);
                 }, this->pools);
             }
         }
