@@ -23,6 +23,10 @@
 #include <type_traits>
 #include <vector>
 
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <intrin.h>
+#endif
+
 namespace bench {
 
 struct Position {
@@ -165,6 +169,25 @@ enum class Kind { construction, iteration, full };
 // Barrière de compilation : le compilateur doit supposer que toute la mémoire
 // peut être lue ici, donc effectuer les écritures de la passe précédente.
 // Ne coûte aucune instruction.
+//
+// MSVC n'accepte pas l'assembleur en ligne en x64 : _ReadWriteBarrier() joue
+// le même rôle de barrière de compilation, et escape() écrit l'adresse dans un
+// pointeur volatile (une écriture mémoire, comme le fait Google Benchmark).
+#if defined(_MSC_VER) && !defined(__clang__)
+inline void clobber_memory() {
+    _ReadWriteBarrier();
+}
+
+inline const void* volatile escape_sink = nullptr;
+
+// Rend un objet opaque pour l'optimiseur, pour qu'il ne supprime pas une View
+// construite mais jamais parcourue
+template<typename T>
+inline void escape(T& value) {
+    escape_sink = &value;
+    _ReadWriteBarrier();
+}
+#else
 inline void clobber_memory() {
     asm volatile("" : : : "memory");
 }
@@ -175,6 +198,7 @@ template<typename T>
 inline void escape(T& value) {
     asm volatile("" : : "r"(&value) : "memory");
 }
+#endif
 
 [[noreturn]] inline void fail(const char* context, const char* message) {
     std::fprintf(stderr, "ÉCHEC (%s) : %s\n", context, message);
